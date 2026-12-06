@@ -46,11 +46,30 @@ nav .ttl{flex:1;align-self:center;font-weight:700;font-size:15px;white-space:now
 <nav id="nav"></nav>
 <main id="main"></main>
 <script>
+
+/* ===== Microsoft neural Persian voices (Edge Read Aloud) ===== */
+const ETOK="6A5AA1D4EAFF4E9FB37E23D68491D6F4",ECACHE={};let EAUD=null;
+async function egec(){let s=Math.floor(Date.now()/1000)+11644473600;s-=s%300;const ticks=BigInt(s)*10000000n;const d=new TextEncoder().encode(ticks.toString()+ETOK);const h=await crypto.subtle.digest("SHA-256",d);return[...new Uint8Array(h)].map(b=>b.toString(16).padStart(2,"0")).join("").toUpperCase()}
+function euid(){return crypto.randomUUID?crypto.randomUUID().replace(/-/g,""):(Date.now().toString(16)+Math.random().toString(16).slice(2)).slice(0,32)}
+function exml(s){return s.replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&apos;"}[c]))}
+function edgeTTS(text,voice){const key=voice+"|"+text;if(ECACHE[key])return Promise.resolve(ECACHE[key]);
+return new Promise(async(res,rej)=>{let ws,done=false;const parts=[];const tm=setTimeout(()=>{if(!done){done=true;try{ws.close()}catch(e){}rej("timeout")}},5000);
+try{const gec=await egec();ws=new WebSocket(`wss://speech.platform.bing.com/consumer/speech/synthesize/readaloud/edge/v1?TrustedClientToken=${ETOK}&Sec-MS-GEC=${gec}&Sec-MS-GEC-Version=1-130.0.2849.68&ConnectionId=${euid()}`);ws.binaryType="arraybuffer";}catch(e){clearTimeout(tm);return rej(e)}
+ws.onopen=()=>{const ts=new Date().toString();ws.send(`X-Timestamp:${ts}\r\nContent-Type:application/json; charset=utf-8\r\nPath:speech.config\r\n\r\n{"context":{"synthesis":{"audio":{"metadataoptions":{"sentenceBoundaryEnabled":"false","wordBoundaryEnabled":"false"},"outputFormat":"audio-24khz-48kbitrate-mono-mp3"}}}}`);
+ws.send(`X-RequestId:${euid()}\r\nContent-Type:application/ssml+xml\r\nX-Timestamp:${ts}Z\r\nPath:ssml\r\n\r\n<speak version='1.0' xmlns='http://www.w3.org/2001/10/synthesis' xml:lang='fa-IR'><voice name='Microsoft Server Speech Text to Speech Voice (fa-IR, ${voice})'><prosody pitch='+0Hz' rate='-12%' volume='+0%'>${exml(text)}</prosody></voice></speak>`)};
+ws.onmessage=ev=>{if(typeof ev.data=="string"){if(ev.data.includes("Path:turn.end")){done=true;clearTimeout(tm);try{ws.close()}catch(e){}if(!parts.length)return rej("empty");const url=URL.createObjectURL(new Blob(parts,{type:"audio/mpeg"}));ECACHE[key]=url;res(url)}}else{const dv=new DataView(ev.data);const hl=dv.getUint16(0);const head=new TextDecoder().decode(ev.data.slice(2,2+hl));if(head.includes("Path:audio"))parts.push(ev.data.slice(2+hl))}};
+ws.onerror=()=>{if(!done){done=true;clearTimeout(tm);rej("ws")}};ws.onclose=()=>{if(!done){done=true;clearTimeout(tm);rej("closed")}}})}
+let EOK=null;
+async function edgeSay(t,voice,fb){t=t.replace(/<[^>]+>/g,"").replace(/\s+/g," ").trim();if(!t)return;try{if(EAUD){EAUD.pause()}if(GA){GA.pause()}const url=await edgeTTS(t.slice(0,900),voice);EOK=true;EAUD=new Audio(url);await EAUD.play()}catch(e){EOK=false;fb(t)}}
 let GA=null,GQ=[];
 function gChunks(t){t=t.replace(/<[^>]+>/g,"").replace(/\s+/g," ").trim();const out=[];let cur="";t.split(/(?<=[.!?؟،,])\s+|\s+(?=\S)/).forEach(w=>{if((cur+" "+w).length>180){if(cur)out.push(cur);cur=w}else cur=cur?cur+" "+w:w});if(cur)out.push(cur);return out}
 function gPlay(){if(!GQ.length)return;const q=GQ.shift();GA=new Audio("https://translate.google.com/translate_tts?ie=UTF-8&tl=fa&client=tw-ob&ttsspeed=0.8&q="+encodeURIComponent(q));GA.onended=gPlay;GA.onerror=()=>{GQ=[];};GA.play().catch(()=>{GQ=[]})}
 function gSay(t){try{if(GA){GA.pause();GA=null}GQ=gChunks(t);const first=GQ.shift();GA=new Audio("https://translate.google.com/translate_tts?ie=UTF-8&tl=fa&client=tw-ob&ttsspeed=0.8&q="+encodeURIComponent(first));GA.onended=gPlay;let failed=false;GA.onerror=()=>{if(!failed){failed=true;GQ=[];webSay(t)}};const p=GA.play();if(p&&p.catch)p.catch(()=>{if(!failed){failed=true;GQ=[];webSay(t)}})}catch(e){webSay(t)}}
-const say=(t)=>{if(typeof CL!="undefined"&&CL.tts){CL.tts.speak(t,{language:"fa",rate:.85}).catch(()=>gSay(t));return}gSay(t)};
+let VMODE=(()=>{try{const v=localStorage.getItem("fa_vm2");return v||"dilara"}catch(e){return"dilara"}})();
+const say=(t)=>{if(VMODE=="claude"){if(typeof CL!="undefined"&&CL.tts){CL.tts.speak(t,{language:"fa",rate:.85}).catch(()=>edgeSay(t,"DilaraNeural",webSay));return}return edgeSay(t,"DilaraNeural",webSay)}
+if(VMODE=="phone"){webSay(t);return}if(VMODE=="google"){gSay(t);return}
+edgeSay(t,VMODE=="farid"?"FaridNeural":"DilaraNeural",x=>{if(typeof CL!="undefined"&&CL.tts){CL.tts.speak(x,{language:"fa",rate:.85}).catch(()=>webSay(x))}else webSay(x)})};
+function vmSet(m){VMODE=m;try{localStorage.setItem("fa_vm2",m)}catch(e){}document.querySelectorAll("[data-vm]").forEach(b=>b.classList.toggle("on",b.dataset.vm==m));say("سلام، حالِ شما چطور است؟")}
 const webSay=(t)=>{try{speechSynthesis.cancel();const u=new SpeechSynthesisUtterance(t);const v=speechSynthesis.getVoices();const fv=v.find(x=>/^fa/i.test(x.lang));if(fv)u.voice=fv;u.lang="fa-IR";u.rate=.85;speechSynthesis.speak(u)}catch(e){}};
 const V={
 "احوالپرسی و سؤال (تحية وأدوات سؤال)":[["سلام / صبح بخیر","سلام / صباح الخير","hello / good morning"],["حالِ شما چطور است؟ (چطوری؟)","شلونك؟","how are you?"],["خوبم، ممنون / متشکرم","زين، شكراً","fine, thanks"],["خداحافظ / خدا نگه‌دار","مع السلامة","goodbye"],["ببخشید","عفواً / اسمحلي","excuse me / sorry"],["خواهش می‌کنم","العفو / تفضل","you're welcome"],["خوشحالم (از آشنایی)","تشرفنا","nice to meet you"],["چه؟ / چی؟","شنو؟","what?"],["کی؟ (چه کسی)","منو؟","who?"],["کِی؟","شوكت؟","when?"],["کجا؟","وين؟","where?"],["چرا؟","ليش؟","why?"],["چطور؟","شلون؟","how?"],["چند؟ / چندتا؟","كم؟","how many?"],["کدام؟","يا هو؟","which?"],["چقدر؟","شگد؟","how much?"]],
@@ -595,7 +614,7 @@ const GROUPS=[
 ["📚 المراجعة","#2b5fa8",[["kw","🏠","الكلمات","كل مواضيع الدروس"],["vb","🔤","٥٠ فعل","كتابي + محكي + أمر"],["gr","✏️","القواعد","١٥ قاعدة"],["pr","🔮","توقعات كل درس","دروس ١٤–٢٦"],["qz","✅","اختبار سريع","٢٥ سؤال"],["tp","💡","نصايح الأستاذة","استماع + غش"]]]];
 let cur="home";
 function nav(){const n=document.getElementById("nav");if(cur=="home"){n.style.display="none";return}n.style.display="flex";const T=TABS.find(x=>x[0]==cur);n.innerHTML=`<button data-t="home" class="on">🏠 الرئيسية</button><div class="ttl">${T?T[1]:""}</div>`}
-function homeView(){document.getElementById("main").innerHTML=`<div class="tip" style="font-size:15px">📅 باچر: <b>أورل + ورقة</b>. ابدأ بـ <b>المنهج</b> درس درس 👇 وبعدين الباقي.</div><button class="btn" data-les="0" style="width:100%;margin-bottom:12px">▶ ابدأ المنهج من درس ١٤</button>`+GROUPS.map(g=>`<div class="grp"><h2 style="color:${g[1]}">${g[0]}</h2><div class="tiles">${g[2].map(x=>`<button class="tile ${x[0][0]=="l"&&/^l\d+$/.test(x[0])?"les-tile":""}" data-t="${x[0]}" style="border-color:${g[1]}33"><span class="ic">${x[1]}</span><b>${x[2]}</b><small>${x[3]}</small></button>`).join("")}</div></div>`).join("")}
+function homeView(){document.getElementById("main").innerHTML=`<div class="card" style="padding:10px 12px"><div class="m" style="margin-bottom:6px">🔊 اختار الصوت: <b>دلارا</b> و<b>فرید</b> أصوات إيرانية طبيعية (Microsoft). جرّب كل واحد:</div><div class="seg" style="margin:0"><button data-vm="dilara" class="${VMODE=="dilara"?"on":""}">👩 دلارا 🇮🇷</button><button data-vm="farid" class="${VMODE=="farid"?"on":""}">👨 فرید 🇮🇷</button><button data-vm="claude" class="${VMODE=="claude"?"on":""}">Claude</button><button data-vm="phone" class="${VMODE=="phone"?"on":""}">📱 التلفون</button></div></div><div class="tip" style="font-size:15px">📅 باچر: <b>أورل + ورقة</b>. ابدأ بـ <b>المنهج</b> درس درس 👇 وبعدين الباقي.</div><button class="btn" data-les="0" style="width:100%;margin-bottom:12px">▶ ابدأ المنهج من درس ١٤</button>`+GROUPS.map(g=>`<div class="grp"><h2 style="color:${g[1]}">${g[0]}</h2><div class="tiles">${g[2].map(x=>`<button class="tile ${x[0][0]=="l"&&/^l\d+$/.test(x[0])?"les-tile":""}" data-t="${x[0]}" style="border-color:${g[1]}33"><span class="ic">${x[1]}</span><b>${x[2]}</b><small>${x[3]}</small></button>`).join("")}</div></div>`).join("")}
 function render(){nav();const m=document.getElementById("main");if(cur=="home"){homeView();return}
 if(/^l\d+$/.test(cur)){lesView(+cur.slice(1));return}
 if(cur=="kw")m.innerHTML=Object.entries(V).map(([k,a])=>`<div class="card"><h2>${k}</h2><table>${a.map(r=>`<tr><td class="fa">${r[0]}</td><td class="ar">${r[1]}</td><td class="en">${r[2]}</td><td><button class="say" data-s="${r[0].replace(/[۰-۹0-9]/g,"")}">🔊</button></td></tr>`).join("")}</table></div>`).join("");
@@ -631,7 +650,7 @@ if(z.qa){q=`سؤال الأستاذة: <div class="q">${z.r[0]}</div>شنو أح
 else if(z.rev){q=`شلون تگول بالفارسي: <div class="big">${z.r[1]}</div>`;o=z.opts.map((x,i)=>`<button class="opt fa-s" data-i="${i}">${x[0]}</button>`)}
 else{q=`شنو معنى: <div class="big">${z.r[0]}</div>`;o=z.opts.map((x,i)=>`<button class="opt" data-i="${i}">${x[1]}</button>`)}
 m.innerHTML=`<div class="card"><div class="m">سؤال ${qi+1} من ${QZ.length} • صح: <span class="score">${sc}</span></div><div style="margin:8px 0">${q}</div>${o.join("")}<div id="nx"></div></div>`}
-document.addEventListener("click",e=>{const t=e.target.closest("[data-t]");if(t){cur=t.dataset.t;render();scrollTo(0,0);return}
+document.addEventListener("click",e=>{const vmb=e.target.closest("[data-vm]");if(vmb){vmSet(vmb.dataset.vm);return}const t=e.target.closest("[data-t]");if(t){cur=t.dataset.t;render();scrollTo(0,0);return}
 const s=e.target.closest("[data-s]");if(s){say(s.dataset.s);return}
 const lsb=e.target.closest("[data-les]");if(lsb){cur="l"+lsb.dataset.les;render();scrollTo(0,0);return}
 const lqb=e.target.closest("[data-lq]");if(lqb){const[a,b,c]=lqb.dataset.lq.split("|").map(Number);LQ[a+"_"+b]=c;lesView(a);return}
