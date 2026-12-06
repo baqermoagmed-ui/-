@@ -48,6 +48,9 @@ nav .ttl{flex:1;align-self:center;font-weight:700;font-size:15px;white-space:now
 <script>
 
 /* ===== Microsoft neural Persian voices (Edge Read Aloud) ===== */
+const SIL="data:audio/wav;base64,UklGRrQBAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YZABAACAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICA";const AUD=new Audio();AUD.playsInline=true;let UNLOCKED=false;
+function unlock(){try{if(!UNLOCKED){AUD.src=SIL;AUD.play().catch(()=>{});UNLOCKED=true}}catch(e){}try{if(window.speechSynthesis){const u=new SpeechSynthesisUtterance(" ");u.volume=0;speechSynthesis.speak(u)}}catch(e){}}
+function playURL(url){return new Promise((res,rej)=>{AUD.onended=()=>res();AUD.onerror=()=>rej("err");AUD.src=url;const p=AUD.play();if(p&&p.catch)p.catch(rej)})}
 const ETOK="6A5AA1D4EAFF4E9FB37E23D68491D6F4",ECACHE={};let EAUD=null;
 async function egec(){let s=Math.floor(Date.now()/1000)+11644473600;s-=s%300;const ticks=BigInt(s)*10000000n;const d=new TextEncoder().encode(ticks.toString()+ETOK);const h=await crypto.subtle.digest("SHA-256",d);return[...new Uint8Array(h)].map(b=>b.toString(16).padStart(2,"0")).join("").toUpperCase()}
 function euid(){return crypto.randomUUID?crypto.randomUUID().replace(/-/g,""):(Date.now().toString(16)+Math.random().toString(16).slice(2)).slice(0,32)}
@@ -60,17 +63,20 @@ ws.send(`X-RequestId:${euid()}\r\nContent-Type:application/ssml+xml\r\nX-Timesta
 ws.onmessage=ev=>{if(typeof ev.data=="string"){if(ev.data.includes("Path:turn.end")){done=true;clearTimeout(tm);try{ws.close()}catch(e){}if(!parts.length)return rej("empty");const url=URL.createObjectURL(new Blob(parts,{type:"audio/mpeg"}));ECACHE[key]=url;res(url)}}else{const dv=new DataView(ev.data);const hl=dv.getUint16(0);const head=new TextDecoder().decode(ev.data.slice(2,2+hl));if(head.includes("Path:audio"))parts.push(ev.data.slice(2+hl))}};
 ws.onerror=()=>{if(!done){done=true;clearTimeout(tm);rej("ws")}};ws.onclose=()=>{if(!done){done=true;clearTimeout(tm);rej("closed")}}})}
 let EOK=null;
-async function edgeSay(t,voice,fb){t=t.replace(/<[^>]+>/g,"").replace(/\s+/g," ").trim();if(!t)return;try{if(EAUD){EAUD.pause()}if(GA){GA.pause()}const url=await edgeTTS(t.slice(0,900),voice);EOK=true;EAUD=new Audio(url);await EAUD.play()}catch(e){EOK=false;fb(t)}}
+async function edgeSay(t,voice,fb){t=t.replace(/<[^>]+>/g,"").replace(/\s+/g," ").trim();if(!t)return;try{AUD.pause();GQ=[];if(EOK===false)throw"skip";const url=await edgeTTS(t.slice(0,900),voice);EOK=true;await playURL(url)}catch(e){if(e!=="err")EOK=EOK===true?true:false;fb(t)}}
 let GA=null,GQ=[];
 function gChunks(t){t=t.replace(/<[^>]+>/g,"").replace(/\s+/g," ").trim();const out=[];let cur="";t.split(/(?<=[.!?؟،,])\s+|\s+(?=\S)/).forEach(w=>{if((cur+" "+w).length>180){if(cur)out.push(cur);cur=w}else cur=cur?cur+" "+w:w});if(cur)out.push(cur);return out}
-function gPlay(){if(!GQ.length)return;const q=GQ.shift();GA=new Audio("https://translate.google.com/translate_tts?ie=UTF-8&tl=fa&client=tw-ob&ttsspeed=0.8&q="+encodeURIComponent(q));GA.onended=gPlay;GA.onerror=()=>{GQ=[];};GA.play().catch(()=>{GQ=[]})}
-function gSay(t){try{if(GA){GA.pause();GA=null}GQ=gChunks(t);const first=GQ.shift();GA=new Audio("https://translate.google.com/translate_tts?ie=UTF-8&tl=fa&client=tw-ob&ttsspeed=0.8&q="+encodeURIComponent(first));GA.onended=gPlay;let failed=false;GA.onerror=()=>{if(!failed){failed=true;GQ=[];webSay(t)}};const p=GA.play();if(p&&p.catch)p.catch(()=>{if(!failed){failed=true;GQ=[];webSay(t)}})}catch(e){webSay(t)}}
+function gURL(q){return"https://translate.google.com/translate_tts?ie=UTF-8&tl=fa&client=tw-ob&ttsspeed=0.8&q="+encodeURIComponent(q)}
+function gPlay(){if(!GQ.length)return;playURL(gURL(GQ.shift())).then(gPlay).catch(()=>{GQ=[]})}
+function gSay(t){GQ=gChunks(t);if(!GQ.length)return;const first=GQ.shift();playURL(gURL(first)).then(gPlay).catch(()=>{GQ=[];webSay(t)})}
 let VMODE=(()=>{try{const v=localStorage.getItem("fa_vm2");return v||"dilara"}catch(e){return"dilara"}})();
-const say=(t)=>{if(VMODE=="claude"){if(typeof CL!="undefined"&&CL.tts){CL.tts.speak(t,{language:"fa",rate:.85}).catch(()=>edgeSay(t,"DilaraNeural",webSay));return}return edgeSay(t,"DilaraNeural",webSay)}
-if(VMODE=="phone"){webSay(t);return}if(VMODE=="google"){gSay(t);return}
-edgeSay(t,VMODE=="farid"?"FaridNeural":"DilaraNeural",x=>{if(typeof CL!="undefined"&&CL.tts){CL.tts.speak(x,{language:"fa",rate:.85}).catch(()=>webSay(x))}else webSay(x)})};
+const say=(t)=>{unlock();
+if(VMODE=="phone"){webSay(t);return}
+if(VMODE=="claude"&&typeof CL!="undefined"&&CL.tts){CL.tts.speak(t,{language:"fa",rate:.85}).catch(()=>gSay(t));return}
+const voice=VMODE=="farid"?"FaridNeural":"DilaraNeural";
+edgeSay(t,voice,x=>{if(typeof CL!="undefined"&&CL.tts){CL.tts.speak(x,{language:"fa",rate:.85}).catch(()=>gSay(x))}else gSay(x)})};
 function vmSet(m){VMODE=m;try{localStorage.setItem("fa_vm2",m)}catch(e){}document.querySelectorAll("[data-vm]").forEach(b=>b.classList.toggle("on",b.dataset.vm==m));say("سلام، حالِ شما چطور است؟")}
-const webSay=(t)=>{try{speechSynthesis.cancel();const u=new SpeechSynthesisUtterance(t);const v=speechSynthesis.getVoices();const fv=v.find(x=>/^fa/i.test(x.lang));if(fv)u.voice=fv;u.lang="fa-IR";u.rate=.85;speechSynthesis.speak(u)}catch(e){}};
+const webSay=(t)=>{try{speechSynthesis.cancel();const u=new SpeechSynthesisUtterance(t);const v=speechSynthesis.getVoices();const fv=v.find(x=>/^fa/i.test(x.lang))||v.find(x=>/^ar/i.test(x.lang));if(fv){u.voice=fv;u.lang=fv.lang}else u.lang="fa-IR";u.rate=.85;speechSynthesis.speak(u)}catch(e){}};
 const V={
 "احوالپرسی و سؤال (تحية وأدوات سؤال)":[["سلام / صبح بخیر","سلام / صباح الخير","hello / good morning"],["حالِ شما چطور است؟ (چطوری؟)","شلونك؟","how are you?"],["خوبم، ممنون / متشکرم","زين، شكراً","fine, thanks"],["خداحافظ / خدا نگه‌دار","مع السلامة","goodbye"],["ببخشید","عفواً / اسمحلي","excuse me / sorry"],["خواهش می‌کنم","العفو / تفضل","you're welcome"],["خوشحالم (از آشنایی)","تشرفنا","nice to meet you"],["چه؟ / چی؟","شنو؟","what?"],["کی؟ (چه کسی)","منو؟","who?"],["کِی؟","شوكت؟","when?"],["کجا؟","وين؟","where?"],["چرا؟","ليش؟","why?"],["چطور؟","شلون؟","how?"],["چند؟ / چندتا؟","كم؟","how many?"],["کدام؟","يا هو؟","which?"],["چقدر؟","شگد؟","how much?"]],
 "غذا (الأكل)":[["نان","خبز","bread"],["برنج","تمن","rice"],["گوشت","لحم","meat"],["مرغ","دجاج","chicken"],["ماهی","سمچ","fish"],["تخم‌مرغ","بيض","egg"],["پنیر","جبن","cheese"],["ماست","لبن (روب)","yogurt"],["شیر","حليب","milk"],["چای","چاي","tea"],["آب","ماي","water"],["سبزی","خضرة","herbs / vegetables"],["گوجه‌فرنگی","طماطة","tomato"],["سیب‌زمینی","پتيتة","potato"],["پیاز","بصل","onion"],["شکر / نمک","شكر / ملح","sugar / salt"],["غذا می‌پزم","أطبخ","I cook"],["گرسنه / تشنه","جوعان / عطشان","hungry / thirsty"],["خوشمزه","طيب","delicious"]],
