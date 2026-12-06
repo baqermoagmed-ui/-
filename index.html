@@ -41,10 +41,11 @@ nav .ttl{flex:1;align-self:center;font-weight:700;font-size:15px;white-space:now
 .tile{display:flex;flex-direction:column;align-items:flex-start;gap:2px;text-align:right;background:#fff;border:2px solid var(--line);border-radius:16px;padding:12px;font:inherit;color:var(--ink);min-height:96px;box-shadow:0 1px 0 rgba(0,0,0,.04)}
 .tile .ic{font-size:26px}.tile b{font-size:16px}.tile small{font-size:12.5px;color:var(--soft);line-height:1.4}
 .tile .ic{font-size:26px}.les-tile .ic{font-size:20px;background:#c2410c;color:#fff;border-radius:10px;padding:0 8px;font-weight:800}
+#vst{position:fixed;left:8px;right:8px;bottom:10px;z-index:40;background:#1d1a2b;color:#fff;border-radius:12px;padding:8px 12px;font-size:14px;text-align:center;opacity:0;transition:opacity .3s;pointer-events:none}#vst.on{opacity:.95}
 </style></head><body>
 <header><h1>📚 فاينل فارسي — أورل + ورقة</h1><p>الدروس ١٤ إلى ٢٦ • كل شي مترجم للعربي 🇮🇶</p></header>
 <nav id="nav"></nav>
-<main id="main"></main>
+<main id="main"></main><div id="vst"></div>
 <script>
 
 /* ===== Microsoft neural Persian voices (Edge Read Aloud) ===== */
@@ -63,18 +64,23 @@ ws.send(`X-RequestId:${euid()}\r\nContent-Type:application/ssml+xml\r\nX-Timesta
 ws.onmessage=ev=>{if(typeof ev.data=="string"){if(ev.data.includes("Path:turn.end")){done=true;clearTimeout(tm);try{ws.close()}catch(e){}if(!parts.length)return rej("empty");const url=URL.createObjectURL(new Blob(parts,{type:"audio/mpeg"}));ECACHE[key]=url;res(url)}}else{const dv=new DataView(ev.data);const hl=dv.getUint16(0);const head=new TextDecoder().decode(ev.data.slice(2,2+hl));if(head.includes("Path:audio"))parts.push(ev.data.slice(2+hl))}};
 ws.onerror=()=>{if(!done){done=true;clearTimeout(tm);rej("ws")}};ws.onclose=()=>{if(!done){done=true;clearTimeout(tm);rej("closed")}}})}
 let EOK=null;
-async function edgeSay(t,voice,fb){t=t.replace(/<[^>]+>/g,"").replace(/\s+/g," ").trim();if(!t)return;try{AUD.pause();GQ=[];if(EOK===false)throw"skip";const url=await edgeTTS(t.slice(0,900),voice);EOK=true;await playURL(url)}catch(e){if(e!=="err")EOK=EOK===true?true:false;fb(t)}}
+async function edgeSay(t,voice,fb){t=t.replace(/<[^>]+>/g,"").replace(/\s+/g," ").trim();if(!t)return;try{AUD.pause();GQ=[];const url=await edgeTTS(t.slice(0,900),voice);EOK=true;await playURL(url)}catch(e){if(e!=="err")EOK=EOK===true?true:false;fb(t)}}
 let GA=null,GQ=[];
 function gChunks(t){t=t.replace(/<[^>]+>/g,"").replace(/\s+/g," ").trim();const out=[];let cur="";t.split(/(?<=[.!?؟،,])\s+|\s+(?=\S)/).forEach(w=>{if((cur+" "+w).length>180){if(cur)out.push(cur);cur=w}else cur=cur?cur+" "+w:w});if(cur)out.push(cur);return out}
 function gURL(q){return"https://translate.google.com/translate_tts?ie=UTF-8&tl=fa&client=tw-ob&ttsspeed=0.8&q="+encodeURIComponent(q)}
 function gPlay(){if(!GQ.length)return;playURL(gURL(GQ.shift())).then(gPlay).catch(()=>{GQ=[]})}
-function gSay(t){GQ=gChunks(t);if(!GQ.length)return;const first=GQ.shift();playURL(gURL(first)).then(gPlay).catch(()=>{GQ=[];webSay(t)})}
+function vst(m){const e=document.getElementById("vst");if(!e)return;e.textContent=m;e.classList.add("on");clearTimeout(e._t);e._t=setTimeout(()=>e.classList.remove("on"),2500)}
+function gSay(t){GQ=gChunks(t);if(!GQ.length)return;try{AUD.pause()}catch(e){}const a=new Audio(gURL(GQ.shift()));a.playsInline=true;GA=a;const next=()=>{if(!GQ.length)return;const b=new Audio(gURL(GQ.shift()));GA=b;b.onended=next;b.play().catch(()=>{})};a.onended=next;a.onerror=()=>{vst("❌ صوت Google ما اشتغل ← صوت التلفون");webSay(t)};const p=a.play();if(p&&p.then)p.then(()=>vst("🔊 Google")).catch(err=>{vst("❌ Google: "+(err&&err.name||"")+" ← صوت التلفون");webSay(t)})}
 let VMODE=(()=>{try{const v=localStorage.getItem("fa_vm2");return v||"dilara"}catch(e){return"dilara"}})();
-const say=(t)=>{unlock();
-if(VMODE=="phone"){webSay(t);return}
-if(VMODE=="claude"&&typeof CL!="undefined"&&CL.tts){CL.tts.speak(t,{language:"fa",rate:.85}).catch(()=>gSay(t));return}
-const voice=VMODE=="farid"?"FaridNeural":"DilaraNeural";
-edgeSay(t,voice,x=>{if(typeof CL!="undefined"&&CL.tts){CL.tts.speak(x,{language:"fa",rate:.85}).catch(()=>gSay(x))}else gSay(x)})};
+const say=(t)=>{
+if(VMODE=="phone"){webSay(t);vst("🔊 صوت التلفون");return}
+if(VMODE=="google"){gSay(t);return}
+const hasC=typeof CL!="undefined"&&CL.tts;
+if(VMODE=="claude"&&hasC){CL.tts.speak(t,{language:"fa",rate:.85}).then(()=>{}).catch(()=>gSay(t));vst("🔊 Claude");return}
+if(EOK===true){unlock();const voice=VMODE=="farid"?"FaridNeural":"DilaraNeural";vst("🔊 "+(VMODE=="farid"?"فرید":"دلارا"));edgeSay(t,voice,x=>{vst("❌ دلارا ما اشتغلت ← Google");gSay(x)});return}
+if(hasC){CL.tts.speak(t,{language:"fa",rate:.85}).catch(()=>gSay(t));vst("🔊 Claude (دلارا بعدها ما جاهزة)");return}
+vst(EOK===false?"دلارا ما تشتغل على شبكتك ← Google":"⏳ دلارا دتتحمّل ← هسه Google");gSay(t)};
+setTimeout(()=>{edgeTTS("سلام","DilaraNeural").then(()=>{EOK=true}).catch(()=>{EOK=false})},800);
 function vmSet(m){VMODE=m;try{localStorage.setItem("fa_vm2",m)}catch(e){}document.querySelectorAll("[data-vm]").forEach(b=>b.classList.toggle("on",b.dataset.vm==m));say("سلام، حالِ شما چطور است؟")}
 const webSay=(t)=>{try{speechSynthesis.cancel();const u=new SpeechSynthesisUtterance(t);const v=speechSynthesis.getVoices();const fv=v.find(x=>/^fa/i.test(x.lang))||v.find(x=>/^ar/i.test(x.lang));if(fv){u.voice=fv;u.lang=fv.lang}else u.lang="fa-IR";u.rate=.85;speechSynthesis.speak(u)}catch(e){}};
 const V={
@@ -620,7 +626,7 @@ const GROUPS=[
 ["📚 المراجعة","#2b5fa8",[["kw","🏠","الكلمات","كل مواضيع الدروس"],["vb","🔤","٥٠ فعل","كتابي + محكي + أمر"],["gr","✏️","القواعد","١٥ قاعدة"],["pr","🔮","توقعات كل درس","دروس ١٤–٢٦"],["qz","✅","اختبار سريع","٢٥ سؤال"],["tp","💡","نصايح الأستاذة","استماع + غش"]]]];
 let cur="home";
 function nav(){const n=document.getElementById("nav");if(cur=="home"){n.style.display="none";return}n.style.display="flex";const T=TABS.find(x=>x[0]==cur);n.innerHTML=`<button data-t="home" class="on">🏠 الرئيسية</button><div class="ttl">${T?T[1]:""}</div>`}
-function homeView(){document.getElementById("main").innerHTML=`<div class="card" style="padding:10px 12px"><div class="m" style="margin-bottom:6px">🔊 اختار الصوت: <b>دلارا</b> و<b>فرید</b> أصوات إيرانية طبيعية (Microsoft). جرّب كل واحد:</div><div class="seg" style="margin:0"><button data-vm="dilara" class="${VMODE=="dilara"?"on":""}">👩 دلارا 🇮🇷</button><button data-vm="farid" class="${VMODE=="farid"?"on":""}">👨 فرید 🇮🇷</button><button data-vm="claude" class="${VMODE=="claude"?"on":""}">Claude</button><button data-vm="phone" class="${VMODE=="phone"?"on":""}">📱 التلفون</button></div></div><div class="tip" style="font-size:15px">📅 باچر: <b>أورل + ورقة</b>. ابدأ بـ <b>المنهج</b> درس درس 👇 وبعدين الباقي.</div><button class="btn" data-les="0" style="width:100%;margin-bottom:12px">▶ ابدأ المنهج من درس ١٤</button>`+GROUPS.map(g=>`<div class="grp"><h2 style="color:${g[1]}">${g[0]}</h2><div class="tiles">${g[2].map(x=>`<button class="tile ${x[0][0]=="l"&&/^l\d+$/.test(x[0])?"les-tile":""}" data-t="${x[0]}" style="border-color:${g[1]}33"><span class="ic">${x[1]}</span><b>${x[2]}</b><small>${x[3]}</small></button>`).join("")}</div></div>`).join("")}
+function homeView(){document.getElementById("main").innerHTML=`<div class="card" style="padding:10px 12px"><div class="m" style="margin-bottom:6px">🔊 اختار الصوت: <b>دلارا</b> و<b>فرید</b> أصوات إيرانية طبيعية (Microsoft). جرّب كل واحد:</div><button class="btn" data-s="سلام. اسمِ من باقر است. من دانشجوی پزشکی هستم." style="width:100%;margin-bottom:8px">🔊 جرّب الصوت هسه</button><div class="seg" style="margin:0"><button data-vm="dilara" class="${VMODE=="dilara"?"on":""}">👩 دلارا 🇮🇷</button><button data-vm="farid" class="${VMODE=="farid"?"on":""}">👨 فرید 🇮🇷</button><button data-vm="claude" class="${VMODE=="claude"?"on":""}">Claude</button><button data-vm="phone" class="${VMODE=="phone"?"on":""}">📱 التلفون</button></div></div><div class="tip" style="font-size:15px">📅 باچر: <b>أورل + ورقة</b>. ابدأ بـ <b>المنهج</b> درس درس 👇 وبعدين الباقي.</div><button class="btn" data-les="0" style="width:100%;margin-bottom:12px">▶ ابدأ المنهج من درس ١٤</button>`+GROUPS.map(g=>`<div class="grp"><h2 style="color:${g[1]}">${g[0]}</h2><div class="tiles">${g[2].map(x=>`<button class="tile ${x[0][0]=="l"&&/^l\d+$/.test(x[0])?"les-tile":""}" data-t="${x[0]}" style="border-color:${g[1]}33"><span class="ic">${x[1]}</span><b>${x[2]}</b><small>${x[3]}</small></button>`).join("")}</div></div>`).join("")}
 function render(){nav();const m=document.getElementById("main");if(cur=="home"){homeView();return}
 if(/^l\d+$/.test(cur)){lesView(+cur.slice(1));return}
 if(cur=="kw")m.innerHTML=Object.entries(V).map(([k,a])=>`<div class="card"><h2>${k}</h2><table>${a.map(r=>`<tr><td class="fa">${r[0]}</td><td class="ar">${r[1]}</td><td class="en">${r[2]}</td><td><button class="say" data-s="${r[0].replace(/[۰-۹0-9]/g,"")}">🔊</button></td></tr>`).join("")}</table></div>`).join("");
